@@ -6,7 +6,7 @@
  * dependencies: Node's fetch, FormData, Blob and fs.glob.
  *
  * Also runs locally:
- *   INPUT_TOKEN=sf_… INPUT_DRY-RUN=true node src/main.mjs brand/campaigns/x/schedule.json
+ *   INPUT_TOKEN=sf_… INPUT_DRY-RUN=true node src/main.mjs shipfluence/campaigns/x/schedule.json
  */
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
@@ -14,7 +14,9 @@ import { glob } from "node:fs/promises";
 
 import { buildUpload, changedSchedules, list, truthy } from "./lib.mjs";
 
-const VERSION = "1";
+const VERSION = "1.1.0";
+/** Where campaigns live; `brand/campaigns/` is the layout of v1.0 setups, still found. */
+const DEFAULT_SCHEDULES = ["shipfluence/campaigns/*/schedule.json", "brand/campaigns/*/schedule.json"];
 const IN_ACTIONS = process.env.GITHUB_ACTIONS === "true";
 const input = (name, fallback = "") => (process.env[`INPUT_${name.toUpperCase()}`] ?? fallback).trim();
 const esc = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
@@ -40,6 +42,12 @@ function changedFiles(base) {
   return out.split("\n").filter(Boolean);
 }
 
+/** The repository this runs in (https://github.com/owner/name), so ShipFluence can show which repository feeds a brand. */
+function repositoryUrl() {
+  const { GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repo } = process.env;
+  return IN_ACTIONS && server && repo ? `${server.replace(/\/+$/, "")}/${repo}` : "";
+}
+
 async function importOne(file, { token, apiUrl, brand, dryRun }) {
   const built = await buildUpload(file);
   if (built.problems) return { file, ok: false, error: `${built.problems.length} problem(s) before upload`, problems: built.problems };
@@ -54,7 +62,12 @@ async function importOne(file, { token, apiUrl, brand, dryRun }) {
     try {
       res = await fetch(url, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "User-Agent": `shipfluence-action/${VERSION}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          "User-Agent": `shipfluence-action/${VERSION}`,
+          ...(repositoryUrl() ? { "X-ShipFluence-Repository": repositoryUrl() } : {}),
+        },
         body: built.form,
         signal: AbortSignal.timeout(300_000),
       });
@@ -85,7 +98,7 @@ async function main() {
   const brand = input("brand");
   const dryRun = truthy(input("dry-run"));
   const patterns = [...list(input("schedules")), ...list(input("schedule")), ...process.argv.slice(2)];
-  if (!patterns.length) patterns.push("brand/campaigns/*/schedule.json");
+  if (!patterns.length) patterns.push(...DEFAULT_SCHEDULES);
 
   const all = new Set();
   for (const p of patterns) for await (const f of glob(p)) all.add(f.split("\\").join("/"));

@@ -19,9 +19,9 @@ name: ShipFluence
 on:
   push:
     branches: [main]
-    paths: ["brand/campaigns/**"]
+    paths: ["shipfluence/**"]
   pull_request:
-    paths: ["brand/campaigns/**"]
+    paths: ["shipfluence/**"]
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,6 @@ jobs:
           fetch-depth: 0 # so changed-only can compare with the base commit
       - uses: TheVoco/shipfluence-action@v1
         with:
-          schedules: brand/campaigns/*/schedule.json
           changed-only: ${{ github.event_name != 'workflow_dispatch' }}
           token: ${{ secrets.SHIPFLUENCE_TOKEN }}
           dry-run: ${{ github.event_name == 'pull_request' }}
@@ -51,7 +50,7 @@ workspace and do nothing else; use one per repository.
 | Input | Default | |
 | --- | --- | --- |
 | `token` | — | API token (`sf_…`). Required, except that a dry run without one (pull requests from forks) is skipped instead of failing. |
-| `schedules` | `brand/campaigns/*/schedule.json` | Files or glob patterns, one per line or comma-separated. |
+| `schedules` | `shipfluence/campaigns/*/schedule.json` | Files or glob patterns, one per line or comma-separated. Without it, `brand/campaigns/*/schedule.json` (the v1.0 layout) is found too. |
 | `changed-only` | `false` | Only schedules whose folder changed in this push / pull request. Needs `fetch-depth: 0`. |
 | `dry-run` | `false` | Validate only. |
 | `brand` | — | Brand slug for every schedule (overrides the file's `"brand"`). |
@@ -92,12 +91,12 @@ One file = one campaign for one brand:
 
 ShipFluence's docs are written for coding agents too: point Claude Code, Cursor or Copilot at
 <https://www.shipfluence.eu/llms.txt>, or copy the ready-made setup prompt from ShipFluence →
-Settings → API tokens.
+the brand → Repository. Full guide: <https://www.shipfluence.eu/docs/github-action>.
 
 ## Run it locally
 
 ```bash
-INPUT_TOKEN=sf_… "INPUT_DRY-RUN=true" node src/main.mjs brand/campaigns/2027-01-launch/schedule.json
+INPUT_TOKEN=sf_… "INPUT_DRY-RUN=true" node src/main.mjs shipfluence/campaigns/2027-01-launch/schedule.json
 ```
 
 (Node 22+. `env "INPUT_DRY-RUN=true" …` in shells that don't allow `-` in variable names.)

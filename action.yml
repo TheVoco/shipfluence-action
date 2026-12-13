@@ -12,9 +12,9 @@ inputs:
     required: false
     default: ""
   schedules:
-    description: Schedule files or glob patterns, one per line or comma-separated.
+    description: Schedule files or glob patterns, one per line or comma-separated. Default shipfluence/campaigns/*/schedule.json (and brand/campaigns/*/schedule.json, the v1.0 layout).
     required: false
-    default: brand/campaigns/*/schedule.json
+    default: ""
   schedule:
     description: A single schedule file (kept for v0 workflows; same as `schedules`).
     required: false
