@@ -1,0 +1,51 @@
+name: ShipFluence schedule import
+description: Campaigns as code — import schedule.json files (posts for Facebook, Instagram and LinkedIn) into ShipFluence.
+author: ShipFluence
+
+branding:
+  icon: send
+  color: purple
+
+inputs:
+  token:
+    description: A ShipFluence API token (sf_…, Settings → API tokens). Pass it from a secret.
+    required: false
+    default: ""
+  schedules:
+    description: Schedule files or glob patterns, one per line or comma-separated.
+    required: false
+    default: brand/campaigns/*/schedule.json
+  schedule:
+    description: A single schedule file (kept for v0 workflows; same as `schedules`).
+    required: false
+    default: ""
+  changed-only:
+    description: '"true" imports only the schedules whose folder changed in this push or pull request. Needs `fetch-depth: 0` on checkout.'
+    required: false
+    default: "false"
+  dry-run:
+    description: '"true" validates only — nothing is stored or scheduled. Without a token (pull requests from forks) a dry run is skipped, not failed.'
+    required: false
+    default: "false"
+  brand:
+    description: Brand slug for every schedule. Overrides each file's "brand" field.
+    required: false
+    default: ""
+  api-url:
+    description: ShipFluence base URL.
+    required: false
+    default: https://www.shipfluence.eu
+
+outputs:
+  schedules:
+    description: JSON array of the schedule files processed.
+  imported:
+    description: How many schedules were imported (or validated) without error.
+  failed:
+    description: How many schedules failed.
+  campaign-id:
+    description: The campaign id, when exactly one schedule was imported.
+
+runs:
+  using: node24
+  main: src/main.mjs

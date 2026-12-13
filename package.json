@@ -1,0 +1,13 @@
+{
+  "name": "shipfluence-action",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GitHub Action: import ShipFluence schedule.json files (campaigns as code).",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/main.mjs && node --check src/lib.mjs"
+  }
+}

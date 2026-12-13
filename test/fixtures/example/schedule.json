@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "brand": "example",
+  "status": "draft",
+  "campaign": {
+    "key": "example",
+    "name": "Example",
+    "timezone": "Europe/Berlin"
+  },
+  "posts": [
+    {
+      "key": "teaser",
+      "title": "Teaser",
+      "deliveries": [
+        {
+          "platform": "instagram",
+          "at": "2027-01-04T12:30",
+          "format": "image",
+          "text": "Hello.",
+          "media": [
+            "posts/teaser/square.png"
+          ]
+        }
+      ]
+    }
+  ]
+}
