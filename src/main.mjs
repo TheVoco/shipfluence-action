@@ -1,20 +1,21 @@
 /**
  * ShipFluence schedule import — GitHub Action entry point (runs on node24).
  *
- * Imports one or more schedule.json files (https://www.shipfluence.eu/llms-full.txt)
- * with their images into ShipFluence through POST /api/v1/import. Zero
- * dependencies: Node's fetch, FormData, Blob and fs.glob.
+ * Syncs the brand profile (shipfluence/brand.json: guidelines, logo, colours)
+ * through POST /api/v1/brand, then imports one or more schedule.json files
+ * (https://www.shipfluence.eu/llms-full.txt) with their images through
+ * POST /api/v1/import. Zero dependencies: Node's fetch, FormData, Blob and fs.glob.
  *
  * Also runs locally:
  *   INPUT_TOKEN=sf_… INPUT_DRY-RUN=true node src/main.mjs shipfluence/campaigns/x/schedule.json
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { glob } from "node:fs/promises";
 
-import { buildUpload, changedSchedules, list, truthy } from "./lib.mjs";
+import { buildProfile, buildUpload, changedSchedules, DEFAULT_BRAND_PROFILE, list, profileChanged, truthy } from "./lib.mjs";
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 /** Where campaigns live; `brand/campaigns/` is the layout of v1.0 setups, still found. */
 const DEFAULT_SCHEDULES = ["shipfluence/campaigns/*/schedule.json", "brand/campaigns/*/schedule.json"];
 const IN_ACTIONS = process.env.GITHUB_ACTIONS === "true";
@@ -48,15 +49,8 @@ function repositoryUrl() {
   return IN_ACTIONS && server && repo ? `${server.replace(/\/+$/, "")}/${repo}` : "";
 }
 
-async function importOne(file, { token, apiUrl, brand, dryRun }) {
-  const built = await buildUpload(file);
-  if (built.problems) return { file, ok: false, error: `${built.problems.length} problem(s) before upload`, problems: built.problems };
-
-  const url = new URL(`${apiUrl}/api/v1/import`);
-  if (brand) url.searchParams.set("brand", brand);
-  if (dryRun) url.searchParams.set("dryRun", "1");
-  console.log(`${dryRun ? "Validating" : "Importing"} ${file} (${built.files.length} file(s), ${(built.total / 1048576).toFixed(1)} MB)`);
-
+/** POSTs a multipart body, retrying gateway errors (both endpoints are idempotent). Returns { ok, body } or { ok: false, error, problems }. */
+async function send(url, form, token) {
   let res;
   for (let attempt = 1; ; attempt++) {
     try {
@@ -68,16 +62,16 @@ async function importOne(file, { token, apiUrl, brand, dryRun }) {
           "User-Agent": `shipfluence-action/${VERSION}`,
           ...(repositoryUrl() ? { "X-ShipFluence-Repository": repositoryUrl() } : {}),
         },
-        body: built.form,
+        body: form,
         signal: AbortSignal.timeout(300_000),
       });
       if (![502, 503, 504].includes(res.status) || attempt >= 3) break;
       console.log(`Server answered ${res.status}; retrying (${attempt}/2)…`);
     } catch (err) {
-      if (attempt >= 3) return { file, ok: false, error: `Could not reach ${url.origin}: ${err.cause?.message ?? err.message}`, problems: [] };
+      if (attempt >= 3) return { ok: false, error: `Could not reach ${url.origin}: ${err.cause?.message ?? err.message}`, problems: [] };
       console.log(`Request failed; retrying (${attempt}/2)…`);
     }
-    // Imports are idempotent, so retrying after a gateway error is safe.
+    // Imports and profile syncs are idempotent, so retrying after a gateway error is safe.
     await new Promise((r) => setTimeout(r, attempt * 5_000));
   }
   const raw = await res.text();
@@ -87,9 +81,30 @@ async function importOne(file, { token, apiUrl, brand, dryRun }) {
   } catch {}
   if (!res.ok || !body) {
     const hint = { 401: " — check the token (revoked, or from another workspace?)", 402: " — the workspace's trial has ended; choose a plan", 404: " — check the brand slug", 429: " — rate limited; try again later" }[res.status] ?? "";
-    return { file, ok: false, error: `${res.status}: ${body?.error ?? raw.slice(0, 300)}${hint}`, problems: Array.isArray(body?.problems) ? body.problems : [] };
+    return { ok: false, error: `${res.status}: ${body?.error ?? raw.slice(0, 300)}${hint}`, problems: Array.isArray(body?.problems) ? body.problems : [] };
   }
-  return { file, ok: true, ...body };
+  return { ok: true, body };
+}
+
+function endpoint(apiUrl, route, { brand, dryRun }) {
+  const url = new URL(`${apiUrl}${route}`);
+  if (brand) url.searchParams.set("brand", brand);
+  if (dryRun) url.searchParams.set("dryRun", "1");
+  return url;
+}
+
+async function importOne(file, { token, apiUrl, brand, dryRun }) {
+  const built = await buildUpload(file);
+  if (built.problems) return { file, ok: false, error: `${built.problems.length} problem(s) before upload`, problems: built.problems };
+  console.log(`${dryRun ? "Validating" : "Importing"} ${file} (${built.files.length} file(s), ${(built.total / 1048576).toFixed(1)} MB)`);
+  const r = await send(endpoint(apiUrl, "/api/v1/import", { brand, dryRun }), built.form, token);
+  return r.ok ? { file, ok: true, ...r.body } : { file, ...r };
+}
+
+async function syncProfile(built, file, { token, apiUrl, brand, dryRun }) {
+  console.log(`${dryRun ? "Validating" : "Syncing"} the brand profile ${file} (${built.sources.length - 1} file(s) it names)`);
+  const r = await send(endpoint(apiUrl, "/api/v1/brand", { brand, dryRun }), built.form, token);
+  return r.ok ? { file, ok: true, ...r.body } : { file, ...r };
 }
 
 async function main() {
@@ -104,16 +119,30 @@ async function main() {
   for (const p of patterns) for await (const f of glob(p)) all.add(f.split("\\").join("/"));
   let files = [...all].sort();
 
+  // The brand profile: validated whenever the file exists (a broken path fails the run), sent when it changed.
+  const profileInput = input("brand-profile") || DEFAULT_BRAND_PROFILE;
+  const profileFile = /^(none|false|off)$/i.test(profileInput) ? null : profileInput;
+  let profile = profileFile && existsSync(profileFile) ? await buildProfile(profileFile) : null;
+  if (profile?.problems) {
+    for (const p of profile.problems) log("error", `${profileFile}: ${p}`);
+    process.exit(1);
+  }
+
   if (truthy(input("changed-only"))) {
     const base = baseCommit();
     if (base) {
-      files = changedSchedules(files, changedFiles(base));
-      console.log(`Changed since ${base.slice(0, 7)}: ${files.length ? files.join(", ") : "none"}`);
+      const changed = changedFiles(base);
+      files = changedSchedules(files, changed);
+      console.log(`Changed since ${base.slice(0, 7)}: ${files.length ? files.join(", ") : "no schedule"}`);
+      if (profile && !profileChanged(profile.sources, changed)) {
+        console.log(`The brand profile (${profileFile} and the files it names) did not change.`);
+        profile = null;
+      }
     } else console.log("No base commit to compare with (first push, or shallow checkout without history): importing every schedule.");
   }
   setOutput("schedules", JSON.stringify(files));
-  if (!files.length) {
-    console.log(`No schedule to import (patterns: ${patterns.join(", ")}).`);
+  if (!files.length && !profile) {
+    console.log(`Nothing to send: no schedule to import (patterns: ${patterns.join(", ")}) and no brand profile change.`);
     return;
   }
 
@@ -131,6 +160,22 @@ async function main() {
     process.exit(1);
   }
 
+  // The profile first, so drafts made from the new campaigns already use the new guidelines.
+  let profileResult = null;
+  if (profile) {
+    profileResult = await syncProfile(profile, profileFile, { token, apiUrl, brand, dryRun });
+    if (profileResult.ok) {
+      const what = dryRun ? `valid (${profileResult.fields.join(", ")})` : profileResult.changed.length ? `updated ${profileResult.changed.join(", ")}` : "unchanged";
+      console.log(`✓ ${profileFile}: brand ${profileResult.brand} — ${what}.`);
+      summary(`### ShipFluence brand profile\n\n\`${profileFile}\` → brand **${profileResult.brand}**: ${what}.\n`);
+    } else {
+      log("error", `${profileFile}: ${profileResult.error}`);
+      for (const p of profileResult.problems) log("error", `${profileFile}: ${p}`);
+      summary(`### ShipFluence brand profile\n\n\`${profileFile}\`: ❌ ${profileResult.error}\n`);
+    }
+  }
+  setOutput("profile", profileResult ? (profileResult.ok ? (dryRun ? "valid" : profileResult.changed.length ? "updated" : "unchanged") : "failed") : "skipped");
+
   const results = [];
   for (const f of files) results.push(await importOne(f, { token, apiUrl, brand, dryRun }));
 
@@ -139,7 +184,7 @@ async function main() {
       ? `| \`${r.file}\` | ✅ | ${r.created ?? 0} | ${r.updated ?? 0} | ${r.cancelled ?? 0} | ${r.skippedPublished ?? 0} |`
       : `| \`${r.file}\` | ❌ ${r.error.replace(/\|/g, "\\|")} | | | | |`,
   );
-  summary(
+  if (rows.length) summary(
     [`### ShipFluence ${dryRun ? "dry run" : "import"}`, "", "| schedule | result | created | updated | cancelled | kept (published) |", "|---|---|---|---|---|---|", ...rows].join("\n"),
   );
   let failed = 0;
@@ -161,7 +206,7 @@ async function main() {
   setOutput("campaign-id", one?.campaignId ?? "");
   setOutput("imported", results.filter((r) => r.ok).length);
   setOutput("failed", failed);
-  if (failed) process.exit(1);
+  if (failed || profileResult?.ok === false) process.exit(1);
 }
 
 main().catch((err) => {

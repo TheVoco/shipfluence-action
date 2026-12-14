@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { buildUpload, changedSchedules, list, mediaRefs, truthy } from "../src/lib.mjs";
+import { buildProfile, buildUpload, changedSchedules, list, mediaRefs, profileChanged, truthy } from "../src/lib.mjs";
 
 test("list and truthy parse inputs", () => {
   assert.deepEqual(list("a.json\n b.json , c.json\n\n"), ["a.json", "b.json", "c.json"]);
@@ -44,4 +44,38 @@ test("buildUpload reports missing files, bad types and escapes", async () => {
   assert.equal(ok.files.length, 1);
   assert.ok(ok.form.get("posts/ok.png"));
   assert.ok(ok.form.get("schedule"));
+});
+
+test("buildProfile joins the guideline files and attaches the logo", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "sf-profile-"));
+  await mkdir(path.join(dir, "brand", "guidelines"), { recursive: true });
+  await mkdir(path.join(dir, "shipfluence"));
+  await writeFile(path.join(dir, "brand", "guidelines", "voice.md"), "# Voice\nPlain.\n");
+  await writeFile(path.join(dir, "brand", "guidelines", "identity.md"), "# Identity\nA coffee roaster.\n");
+  await writeFile(path.join(dir, "brand", "logo.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
+  await writeFile(
+    path.join(dir, "shipfluence", "brand.json"),
+    JSON.stringify({ brand: "acme", guidelines: ["brand/guidelines/identity.md", "brand/guidelines/voice.md"], logo: "brand/logo.svg", language: "de" }),
+  );
+  const r = await buildProfile("shipfluence/brand.json", dir);
+  assert.equal(r.problems, undefined);
+  assert.deepEqual(r.sources, ["shipfluence/brand.json", "brand/guidelines/identity.md", "brand/guidelines/voice.md", "brand/logo.svg"]);
+  assert.equal(r.profile.guidelines, "<!-- brand/guidelines/identity.md -->\n\n# Identity\nA coffee roaster.\n\n<!-- brand/guidelines/voice.md -->\n\n# Voice\nPlain.");
+  assert.equal(r.profile.language, "de");
+  assert.equal(r.logo, true);
+  assert.deepEqual(JSON.parse(r.form.get("profile")), r.profile);
+  assert.equal(r.form.get("logo").type, "image/svg+xml");
+  assert.ok(profileChanged(r.sources, ["brand/guidelines/voice.md"]));
+  assert.ok(!profileChanged(r.sources, ["shipfluence/campaigns/a/schedule.json"]));
+});
+
+test("buildProfile reports missing paths, escapes, unknown fields and the size limit", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "sf-profile-"));
+  await writeFile(path.join(dir, "big.md"), "x".repeat(60_001));
+  await writeFile(path.join(dir, "logo.gif"), "GIF89a");
+  await writeFile(path.join(dir, "brand.json"), JSON.stringify({ guidelines: ["big.md", "missing.md", "../outside.md"], logo: "logo.gif", colour: "red" }));
+  const r = await buildProfile("brand.json", dir);
+  const text = (r.problems ?? []).join("\n");
+  for (const want of ["unknown field(s) colour", '"missing.md" does not exist', '"../outside.md" must be a path inside the repository', "60,000", "PNG, JPEG, WebP or SVG"])
+    assert.ok(text.includes(want), `${want} in:\n${text}`);
 });

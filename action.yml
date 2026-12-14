@@ -1,5 +1,5 @@
 name: ShipFluence schedule import
-description: Campaigns as code — import schedule.json files (posts for Facebook, Instagram and LinkedIn) into ShipFluence.
+description: Campaigns as code — import schedule.json files (posts for Facebook, Instagram and LinkedIn) into ShipFluence, and keep the brand's profile in sync.
 author: ShipFluence
 
 branding:
@@ -28,7 +28,11 @@ inputs:
     required: false
     default: "false"
   brand:
-    description: Brand slug for every schedule. Overrides each file's "brand" field.
+    description: Brand slug for every schedule and the brand profile. Overrides each file's "brand" field.
+    required: false
+    default: ""
+  brand-profile:
+    description: The brand profile (guideline files, logo, colours, language) to sync before importing. Default shipfluence/brand.json, skipped when it doesn't exist; "none" turns it off.
     required: false
     default: ""
   api-url:
@@ -45,6 +49,8 @@ outputs:
     description: How many schedules failed.
   campaign-id:
     description: The campaign id, when exactly one schedule was imported.
+  profile:
+    description: 'The brand profile: "updated", "unchanged", "valid" (dry run), "skipped" or "failed".'
 
 runs:
   using: node24

@@ -8,6 +8,9 @@ into [ShipFluence](https://www.shipfluence.eu), which publishes them at the plan
 - Merge to `main` → **import**: the campaigns that changed are created or updated.
 - Imports are **idempotent**: the file is the truth for its campaign. Edit a post and push again;
   remove a post and its unsent deliveries are cancelled; posts already published are never touched.
+- **Brand profile**: `shipfluence/brand.json` points at the brand's guideline files, logo and colours;
+  when it or a file it names changes, the brand in ShipFluence is updated, so drafts and agents
+  write in the brand's voice.
 
 ## Usage
 
@@ -19,9 +22,9 @@ name: ShipFluence
 on:
   push:
     branches: [main]
-    paths: ["shipfluence/**"]
+    paths: ["shipfluence/**", "brand/guidelines/**"] # plus the folders brand.json names
   pull_request:
-    paths: ["shipfluence/**"]
+    paths: ["shipfluence/**", "brand/guidelines/**"]
   workflow_dispatch:
 
 permissions:
@@ -42,8 +45,8 @@ jobs:
 ```
 
 Then add the repository secret **`SHIPFLUENCE_TOKEN`** (GitHub → Settings → Secrets and variables →
-Actions) with a token from ShipFluence → Settings → API tokens. A token can import into its
-workspace and do nothing else; use one per repository.
+Actions) with a token from ShipFluence → the brand → Repository. A token can import campaigns and
+sync the brand profile, nothing else; use one per repository, limited to its brand.
 
 ### Inputs
 
@@ -53,13 +56,36 @@ workspace and do nothing else; use one per repository.
 | `schedules` | `shipfluence/campaigns/*/schedule.json` | Files or glob patterns, one per line or comma-separated. Without it, `brand/campaigns/*/schedule.json` (the v1.0 layout) is found too. |
 | `changed-only` | `false` | Only schedules whose folder changed in this push / pull request. Needs `fetch-depth: 0`. |
 | `dry-run` | `false` | Validate only. |
-| `brand` | — | Brand slug for every schedule (overrides the file's `"brand"`). |
+| `brand` | — | Brand slug for every schedule and the profile (overrides the files' `"brand"`). |
+| `brand-profile` | `shipfluence/brand.json` | The brand profile to sync first; skipped when the file doesn't exist, `none` turns it off. With `changed-only`, sent only when it or a file it names changed. |
 | `api-url` | `https://www.shipfluence.eu` | |
 
 ### Outputs
 
 `schedules` (JSON array of files processed), `imported`, `failed`, `campaign-id` (when exactly one
-schedule was imported). A run summary table is added to the job.
+schedule was imported), `profile` (`updated`, `unchanged`, `valid` on a dry run, `skipped` or
+`failed`). A run summary is added to the job.
+
+## The brand profile
+
+```json
+{
+  "brand": "acme-coffee",
+  "guidelines": ["brand/guidelines/identity.md", "brand/guidelines/voice.md"],
+  "logo": "brand/kit/logo/icon-1024.png",
+  "palette": { "background": "#0B0B0F", "foreground": "#FFFFFF", "accent": "#FF5500", "accentText": "#0B0B0F" },
+  "language": "en",
+  "timeZone": "Europe/Berlin",
+  "website": "https://acme.example"
+}
+```
+
+Every field is optional. Paths are **from the repository root**. The guideline files (Markdown or
+text: identity, voice, words to avoid, facts the brand can prove) are joined, at most 60,000
+characters in all; the logo is PNG, JPEG, WebP or SVG, at most 2 MB. The fields it sets become
+read-only in ShipFluence while the repository manages them. A missing path fails the run, so moving
+a file without updating brand.json is caught on the pull request. Reference:
+<https://www.shipfluence.eu/docs/github-action#the-brand-profile>.
 
 ## The schedule format
 
