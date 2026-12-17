@@ -1,5 +1,5 @@
 name: ShipFluence schedule import
-description: Campaigns as code — import schedule.json files (posts for Facebook, Instagram and LinkedIn) into ShipFluence, and keep the brand's profile in sync.
+description: Campaigns as code. Check and import schedule.json files into ShipFluence, and keep the brand profile in sync.
 author: ShipFluence
 
 branding:

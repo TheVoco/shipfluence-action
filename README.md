@@ -1,16 +1,37 @@
+<p align="center">
+  <a href="https://www.shipfluence.eu">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset=".github/assets/shipfluence-wordmark-on-dark.svg">
+      <img alt="ShipFluence" src=".github/assets/shipfluence-wordmark-on-light.svg" width="320">
+    </picture>
+  </a>
+</p>
+
+<h3 align="center"><code>git push</code> your marketing.</h3>
+
+<p align="center">
+  <a href="https://www.shipfluence.eu">Website</a> ·
+  <a href="https://www.shipfluence.eu/docs/github-action">Docs</a> ·
+  <a href="https://www.shipfluence.eu/docs/schedule-format">schedule.json reference</a> ·
+  <a href="https://www.shipfluence.eu/pricing">Pricing</a>
+</p>
+
 # ShipFluence schedule import
 
-**Campaigns as code.** Keep your social campaigns in git as `schedule.json` files — posts for
-Facebook, Instagram and LinkedIn, with their images next to them — and this action imports them
-into [ShipFluence](https://www.shipfluence.eu), which publishes them at the planned times.
+**Marketing that runs like your CI.** Keep your social campaigns in git as `schedule.json` files,
+written by you or your coding agent, with their images next to them. This action checks them on every
+pull request and imports them into [ShipFluence](https://www.shipfluence.eu) on merge. ShipFluence
+publishes them at the planned times to **Facebook Pages, Instagram, LinkedIn pages, Threads, Bluesky
+and WordPress**, for every brand you run.
 
-- Pull request → **dry run**: the schedule is validated (format, platform rules, images), nothing is stored.
-- Merge to `main` → **import**: the campaigns that changed are created or updated.
-- Imports are **idempotent**: the file is the truth for its campaign. Edit a post and push again;
-  remove a post and its unsent deliveries are cancelled; posts already published are never touched.
-- **Brand profile**: `shipfluence/brand.json` points at the brand's guideline files, logo and colours;
-  when it or a file it names changes, the brand in ShipFluence is updated, so drafts and agents
-  write in the brand's voice.
+- **Pull request → dry run.** The schedule is checked: format, each platform's rules, images. Nothing is stored. A mistake fails the build, not your feed.
+- **Merge to `main` → import.** The campaigns that changed are created or updated, as drafts for a person to approve, or scheduled.
+- **Idempotent.** The file is the truth for its campaign. Edit a post and push again; remove a post and its unsent deliveries are cancelled; posts already published are never touched.
+- **Brand profile.** `shipfluence/brand.json` points at the brand's guideline files, logo and colours. When it or a file it names changes, the brand in ShipFluence is updated, so drafts and agents write in the brand's voice.
+
+Start with a [free 14-day trial](https://www.shipfluence.eu/sign-in), no card needed. The brand's
+**Repository** tab in ShipFluence gives you the token and a prompt that has your coding agent set all
+of this up.
 
 ## Usage
 
@@ -132,6 +153,17 @@ INPUT_TOKEN=sf_… "INPUT_DRY-RUN=true" node src/main.mjs shipfluence/campaigns/
 No dependencies, no build step: `src/main.mjs` runs as-is on GitHub's `node24` runtime.
 `npm test` runs the unit tests. Releases: tag `v1.x.y` and move the `v1` tag (see
 `.github/workflows/release.yml`).
+
+## Support and security
+
+- Questions and bugs: [open an issue](https://github.com/TheVoco/shipfluence-action/issues), or email <support@shipfluence.eu>.
+- Security issues: please email <support@shipfluence.eu> instead of opening a public issue.
+- How ShipFluence stores tokens and data: <https://www.shipfluence.eu/docs/security>.
+
+## About
+
+ShipFluence is made by [TheVoĉo](https://www.thevoco.com), and hosted in the EU. It runs TheVoĉo's own
+brands first.
 
 ## License
 
