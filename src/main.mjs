@@ -109,7 +109,7 @@ async function syncProfile(built, file, { token, apiUrl, brand, dryRun }) {
 
 async function main() {
   const token = input("token");
-  const apiUrl = (input("api-url") || "https://www.shipfluence.eu").replace(/\/+$/, "");
+  const apiUrl = (input("api-url") || "https://api.shipfluence.eu").replace(/\/+$/, "");
   const brand = input("brand");
   const dryRun = truthy(input("dry-run"));
   const patterns = [...list(input("schedules")), ...list(input("schedule")), ...process.argv.slice(2)];

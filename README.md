@@ -79,7 +79,7 @@ sync the brand profile, nothing else; use one per repository, limited to its bra
 | `dry-run` | `false` | Validate only. |
 | `brand` | — | Brand slug for every schedule and the profile (overrides the files' `"brand"`). |
 | `brand-profile` | `shipfluence/brand.json` | The brand profile to sync first; skipped when the file doesn't exist, `none` turns it off. With `changed-only`, sent only when it or a file it names changed. |
-| `api-url` | `https://www.shipfluence.eu` | |
+| `api-url` | `https://api.shipfluence.eu` | |
 
 ### Outputs
 

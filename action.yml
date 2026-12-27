@@ -38,7 +38,7 @@ inputs:
   api-url:
     description: ShipFluence base URL.
     required: false
-    default: https://www.shipfluence.eu
+    default: https://api.shipfluence.eu
 
 outputs:
   schedules:
